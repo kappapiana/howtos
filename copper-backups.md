@@ -10,10 +10,10 @@ Written 2026-12-26 for Borg 1.x (`borg --version`). Borg 2 uses a different synt
 |---|---|---|---|
 | Documents | `/home/carlo/Documents/pratiche` | `/media/carlo/Backup_doc/borg` (external drive) | In use |
 | Documents, git repo | `/home/carlo/Documents/pratiche.git` | same | In use |
-| Darktable photos | `~/Pictures/Darktable`, `~/.config/darktable` | `ssh://carlo@office-nuc/./borg-photos` | In use (first backup started 2026-12-26) |
+| Darktable photos | `~/Pictures/Darktable`, `~/.config/darktable` | `ssh://carlo@nuc/./borg-photos` | In use (first backup started 2026-12-26) |
 | Darktable photos, second copy | same | `/media/carlo/Backup_doc/borg-photos` (portable drive, next to the `borg` repository of pratiche) | In use (first backup 2026-12-26) |
 
-To adapt before use: `office-nuc` (the NUC's Tailscale name) and the user `carlo` on the NUC.
+To adapt before use: `nuc` (the NUC's host name, as known to SSH or Tailscale) and the user `carlo` on the NUC.
 
 `copper` and `copper-pop` are the same computer, before and after the OS reinstall. Archives from before the reinstall show the hostname `copper`.
 
@@ -62,16 +62,16 @@ Restore anything that shouldn't be missing (see "Restore"). Files created after 
 The backup runs on copper-pop over SSH, but Borg must also be installed on the NUC, because the client starts `borg serve` there to read and write the repository. No service or extra port is needed.
 
 ```bash
-ssh -t carlo@office-nuc 'sudo apt install borgbackup'   # Debian/Ubuntu
+ssh -t carlo@nuc 'sudo apt install borgbackup'   # Debian/Ubuntu
 borg --version
-ssh carlo@office-nuc borg --version                     # both should be 1.x, ideally 1.2+
+ssh carlo@nuc borg --version                     # both should be 1.x, ideally 1.2+
 
-export BORG_REPO=ssh://carlo@office-nuc/./borg-photos
+export BORG_REPO=ssh://carlo@nuc/./borg-photos
 borg init --encryption=repokey-blake2
 borg key export :: ~/borg-photos-key.txt
 ```
 
-`/./borg-photos` is relative to the home folder on the NUC. For another disk, use an absolute path, e.g. `ssh://carlo@office-nuc/mnt/data/borg-photos`.
+`/./borg-photos` is relative to the home folder on the NUC. For another disk, use an absolute path, e.g. `ssh://carlo@nuc/mnt/data/borg-photos`.
 
 Move the exported key somewhere safe outside this computer, then delete the local copy.
 
@@ -94,12 +94,12 @@ Run these steps in a terminal on copper-pop.
 
 1. **Close Darktable**, so that the copy of its database is consistent.
 2. **Check that the destination is reachable.**
-   - NUC: `ssh carlo@office-nuc true` should return without errors (Tailscale must be connected).
+   - NUC: `ssh carlo@nuc true` should return without errors (Tailscale must be connected).
    - Portable drive: plug it in and check that `/media/carlo/Backup_doc` exists.
 3. **Choose the repository** (only for this terminal):
 
    ```bash
-   export BORG_REPO=ssh://carlo@office-nuc/./borg-photos   # NUC
+   export BORG_REPO=ssh://carlo@nuc/./borg-photos   # NUC
    # export BORG_REPO=/media/carlo/Backup_doc/borg-photos # portable drive
    ```
 
@@ -125,6 +125,17 @@ Run these steps in a terminal on copper-pop.
 The first run uploads the whole library, so do it on the office network if possible. If it is interrupted (Ctrl+C, network drop), run the same command again: data saved at a checkpoint (every 30 minutes by default) isn't uploaded again. An archive named `...checkpoint` is a partial one and is removed by the next complete backup.
 
 If Borg says the repository is locked after a crash and no other backup is running, `borg break-lock` unlocks it.
+
+#### Keep the computer awake for a backup already running
+
+If `borg create` was started by hand (without the script), open a second terminal and hold the sleep inhibitor until it ends:
+
+```bash
+pgrep -a -x borg    # check that there is only one borg process, and note its PID
+systemd-inhibit --what=idle:sleep --why="borg" tail --pid=PID -f /dev/null
+```
+
+Replace `PID` with the number found. The inhibitor is released when the process ends, even with an error or Ctrl+C. Closing the laptop lid is not blocked. Check with `systemd-inhibit --list`.
 
 ### Routine
 
