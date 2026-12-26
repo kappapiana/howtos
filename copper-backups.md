@@ -28,7 +28,11 @@ export BORG_REPO=/media/carlo/Backup_doc/borg
 borg list --last 2
 ```
 
-Don't pass `-p`: the default prefix is the folder name, which continues the existing `pratiche-...` and `pratiche.git-...` series.
+Or run `./borg_backup.sh` with no arguments for a menu: 1) pratiche, 2) pratiche.git, 3) Darktable (asks NUC or portable drive), 4) another path typed by hand. A repository given with `-r` or `BORG_REPO` takes precedence over the menu defaults.
+
+Don't pass `-p` for pratiche: the default prefix is the folder name, which continues the existing `pratiche-...` and `pratiche.git-...` series.
+
+The script keeps the computer awake while it runs (`systemd-inhibit`, idle and suspend only; set `BORG_BACKUP_INHIBITED=1` to skip). Archives use `--compression auto,zstd`.
 
 Script options:
 
@@ -80,7 +84,11 @@ borg init --encryption=none
 
 No passphrase and no key to export. Borg 1.x can't add encryption later: to change it, create a new repository.
 
-### Each backup (manual)
+### Each backup
+
+Easiest: `./borg_backup.sh`, choose 3) Darktable and the destination. Close Darktable first. The manual steps below do the same thing.
+
+#### Manual steps
 
 Run these steps in a terminal on copper-pop.
 
