@@ -10,10 +10,10 @@ Written 2026-12-26 for Borg 1.x (`borg --version`). Borg 2 uses a different synt
 |---|---|---|---|
 | Documents | `/home/carlo/Documents/pratiche` | `/media/carlo/Backup_doc/borg` (external drive) | In use |
 | Documents, git repo | `/home/carlo/Documents/pratiche.git` | same | In use |
-| Darktable photos | `~/Pictures`, `~/.config/darktable` | `ssh://carlo@office-nuc/./borg-photos` | Planned |
-| Darktable photos, second copy | same | `/media/carlo/DRIVE/borg-photos` | Planned |
+| Darktable photos | `~/Pictures/Darktable`, `~/.config/darktable` | `ssh://carlo@office-nuc/./borg-photos` | In use (first backup started 2026-12-26) |
+| Darktable photos, second copy | same | `/media/carlo/Backup_doc/borg-photos` (portable drive, next to the `borg` repository of pratiche) | In use (first backup 2026-12-26) |
 
-To adapt before use: `~/Pictures`, `office-nuc` (the NUC's Tailscale name), the user `carlo` on the NUC, and `DRIVE`.
+To adapt before use: `office-nuc` (the NUC's Tailscale name) and the user `carlo` on the NUC.
 
 `copper` and `copper-pop` are the same computer, before and after the OS reinstall. Archives from before the reinstall show the hostname `copper`.
 
@@ -71,24 +71,57 @@ borg key export :: ~/borg-photos-key.txt
 
 Move the exported key somewhere safe outside this computer, then delete the local copy.
 
-For the external drive, repeat `borg init` and `borg key export` (with a different file name) using `BORG_REPO=/media/carlo/DRIVE/borg-photos`.
-
-### Each backup
-
-Close Darktable first, so that the copy of its database is consistent.
+For the portable drive (the same `Backup_doc` used for pratiche), create a **separate** repository next to the existing `borg` one, so that photos and documents don't share locks or settings. The drive is already encrypted, so Borg encryption is not needed:
 
 ```bash
-export BORG_REPO=ssh://carlo@office-nuc/./borg-photos
-borg create --stats --progress --compression auto,zstd \
-  '::photos-{now:%Y-%m-%d_%H:%M:%S}' ~/Pictures ~/.config/darktable
+export BORG_REPO=/media/carlo/Backup_doc/borg-photos
+borg init --encryption=none
 ```
 
-The first run uploads the whole library, so do it on the office network if possible. If it is interrupted, run the same command again: data saved at a checkpoint (every 30 minutes by default) isn't uploaded again.
+No passphrase and no key to export. Borg 1.x can't add encryption later: to change it, create a new repository.
+
+### Each backup (manual)
+
+Run these steps in a terminal on copper-pop.
+
+1. **Close Darktable**, so that the copy of its database is consistent.
+2. **Check that the destination is reachable.**
+   - NUC: `ssh carlo@office-nuc true` should return without errors (Tailscale must be connected).
+   - Portable drive: plug it in and check that `/media/carlo/Backup_doc` exists.
+3. **Choose the repository** (only for this terminal):
+
+   ```bash
+   export BORG_REPO=ssh://carlo@office-nuc/./borg-photos   # NUC
+   # export BORG_REPO=/media/carlo/Backup_doc/borg-photos # portable drive
+   ```
+
+4. **Enter the passphrase** when asked (NUC only; the portable drive repository has none). To avoid typing it each time, `export BORG_PASSPHRASE=...` in that terminal only. Never write it in a file in this repository.
+5. **Create the archive:**
+
+   ```bash
+   borg create --stats --progress --compression auto,zstd \
+     '::photos-{now:%Y-%m-%d_%H:%M:%S}' ~/Pictures/Darktable ~/.config/darktable
+   ```
+
+   The archive name contains the date and time, so each run adds a new archive. Only new or changed data is uploaded: later runs are much faster than the first.
+6. **Check the result:**
+
+   ```bash
+   borg list --last 3           # the new archive should be at the bottom
+   borg info ::photos-YYYY-MM-DD_HH:MM:SS   # replace with the real name
+   ```
+
+   In the `--stats` output, "This archive" is the full size, "Deduplicated size" is what was actually added.
+7. **Unplug the portable drive** (if used) after `sync` or after unmounting it from the file manager.
+
+The first run uploads the whole library, so do it on the office network if possible. If it is interrupted (Ctrl+C, network drop), run the same command again: data saved at a checkpoint (every 30 minutes by default) isn't uploaded again. An archive named `...checkpoint` is a partial one and is removed by the next complete backup.
+
+If Borg says the repository is locked after a crash and no other backup is running, `borg break-lock` unlocks it.
 
 ### Routine
 
 - NUC: nightly (not automated yet).
-- External drive: monthly and after big shoots, before formatting the memory card. Unplug it afterwards.
+- Portable drive: monthly, together with the pratiche backup, and after big shoots, before formatting the memory card. Unplug it afterwards.
 - Every few months: run `borg check` and restore a few photos as a test.
 
 ## 3. Encryption
@@ -97,6 +130,7 @@ SSH protects the transfer. Repository encryption protects the data on the NUC's 
 
 - **Without the passphrase, the backup can't be recovered.** Keep it in the password manager, plus a printed copy at home.
 - With `repokey`, the key is stored in the repository. The exported key is only needed if that copy is damaged, and it still needs the passphrase.
+- The exported key of `borg-photos` (NUC) is saved in KeePass (2026-12-26). The portable drive repository is not encrypted by Borg, because the drive itself is encrypted: it has no Borg key or passphrase.
 - Borg 1.x can't switch an existing repository between encrypted and unencrypted.
 
 ## 4. Look inside a repository
